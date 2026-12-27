@@ -7,14 +7,20 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -36,6 +42,10 @@ public class MainActivity extends Activity {
     WebView web;
     ValueCallback<Uri[]> fileCb;
     File photo;
+    SharedPreferences prefs;
+    boolean unlocked = false, prompting = false;
+    long leftAt = 0;
+    static final long RELOCK_MS = 60_000;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -44,6 +54,7 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#E9EEF4"));
         setContentView(web);
+        prefs = getSharedPreferences("kashf", MODE_PRIVATE);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -96,6 +107,7 @@ public class MainActivity extends Activity {
             }
         });
         if (b == null || web.restoreState(b) == null) web.loadUrl(APP_URL);
+        if (bioLockOn()) { web.setVisibility(View.INVISIBLE); unlock(); } else unlocked = true;
     }
 
     File shareDir() { File d = new File(getCacheDir(), "share"); d.mkdirs(); return d; }
@@ -168,11 +180,80 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public boolean hasBiometric() { return bioSupported(); }
+
+        @JavascriptInterface
+        public boolean getBioLock() { return bioLockOn(); }
+
+        // تشغيل أو إيقاف القفل: لازم البصمة الأول
+        @JavascriptInterface
+        public void setBioLock(boolean on) {
+            runOnUiThread(() -> authenticate(on ? "أكد البصمة لتشغيل القفل" : "أكد البصمة لإيقاف القفل", ok -> {
+                if (ok) prefs.edit().putBoolean("bioLock", on).apply();
+                web.evaluateJavascript("window.bioLockChanged&&bioLockChanged(" + bioLockOn() + "," + ok + ")", null);
+            }));
+        }
+
+        @JavascriptInterface
         public int apkCode() {
             try {
                 PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
                 return pi.versionCode;
             } catch (Exception e) { return 0; }
+        }
+    }
+
+    // ===================== قفل البصمة =====================
+    static final int AUTH = Build.VERSION.SDK_INT >= 30 ? (BiometricManager.Authenticators.BIOMETRIC_WEAK | BiometricManager.Authenticators.DEVICE_CREDENTIAL) : 0;
+
+    boolean bioSupported() {
+        if (Build.VERSION.SDK_INT < 28) return false;
+        if (Build.VERSION.SDK_INT >= 30) {
+            BiometricManager m = getSystemService(BiometricManager.class);
+            return m != null && m.canAuthenticate(AUTH) == BiometricManager.BIOMETRIC_SUCCESS;
+        }
+        if (Build.VERSION.SDK_INT == 29) {
+            BiometricManager m = getSystemService(BiometricManager.class);
+            return m != null && m.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS;
+        }
+        return getPackageManager().hasSystemFeature(PackageManager.FEATURE_FINGERPRINT)
+                && ((android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE)).isDeviceSecure();
+    }
+
+    // القفل مفعّل من الأول على أي موبايل عليه بصمة أو قفل شاشة
+    boolean bioLockOn() { return prefs.getBoolean("bioLock", true) && bioSupported(); }
+
+    interface Done { void ok(boolean success); }
+
+    void authenticate(String subtitle, Done done) {
+        if (!bioSupported()) { done.ok(true); return; }
+        if (prompting) return;
+        prompting = true;
+        BiometricPrompt.Builder b = new BiometricPrompt.Builder(this).setTitle("كشف العمال").setSubtitle(subtitle);
+        if (Build.VERSION.SDK_INT >= 30) b.setAllowedAuthenticators(AUTH);
+        else if (Build.VERSION.SDK_INT == 29) b.setDeviceCredentialAllowed(true);
+        else b.setNegativeButton("إلغاء", getMainExecutor(), (d, w) -> { prompting = false; done.ok(false); });
+        b.build().authenticate(new CancellationSignal(), getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
+            @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) { if (prompting) { prompting = false; done.ok(true); } }
+            @Override public void onAuthenticationError(int code, CharSequence msg) { if (prompting) { prompting = false; done.ok(false); } }
+        });
+    }
+
+    void unlock() {
+        authenticate("افتح البرنامج بالبصمة", ok -> {
+            if (ok) { unlocked = true; web.setVisibility(View.VISIBLE); }
+            else finish();
+        });
+    }
+
+    @Override
+    protected void onStop() { super.onStop(); if (unlocked) leftAt = System.currentTimeMillis(); }
+
+    @Override
+    protected void onRestart() {
+        super.onRestart();
+        if (bioLockOn() && unlocked && leftAt > 0 && System.currentTimeMillis() - leftAt > RELOCK_MS) {
+            unlocked = false; web.setVisibility(View.INVISIBLE); unlock();
         }
     }
 
