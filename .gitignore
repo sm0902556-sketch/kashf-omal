@@ -3,3 +3,6 @@ node_modules/
 desktop/dist/
 android/.gradle/
 android/app/build/
+tools/node_modules/
+tools/package*.json
+shots/
