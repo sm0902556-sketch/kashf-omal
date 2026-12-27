@@ -1,0 +1,5 @@
+*.jks
+node_modules/
+desktop/dist/
+android/.gradle/
+android/app/build/
