@@ -21,13 +21,10 @@ jobs:
       - name: Prepare signing key (from repo secrets)
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-        run: |
-          if [ -z "$KS" ]; then echo "::error::ضيف ANDROID_KEYSTORE_B64 و ANDROID_KEYSTORE_PASS في Settings > Secrets"; exit 1; fi
-          echo "$KS" | base64 -d > android/app/kashf.jks
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        run: bash tools/key.sh android/app/kashf.jks
       - name: Build APK
         working-directory: android
-        env:
-          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
         run: gradle assembleRelease --no-daemon
       - run: |
           cp android/app/build/outputs/apk/release/app-release.apk kashf.apk
