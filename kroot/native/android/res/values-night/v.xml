@@ -1,0 +1,1 @@
+<resources><color name="teal">#0b5563</color><color name="bg">#071e23</color><style name="App" parent="@android:style/Theme.Material.NoActionBar"><item name="android:colorPrimaryDark">#0b5563</item><item name="android:statusBarColor">#0b5563</item><item name="android:windowBackground">@color/bg</item></style></resources>
