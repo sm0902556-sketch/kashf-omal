@@ -75,6 +75,16 @@ public class MainActivity extends Activity {
   @Override protected void onResume() { super.onResume(); w.onResume(); }
   class Bridge {
     @JavascriptInterface public int code() { return 4; }
+    @JavascriptInterface public synchronized void put(String j) {
+      try {
+        File t = new File(getFilesDir(), "data.tmp"); FileOutputStream o = new FileOutputStream(t);
+        try { o.write(j.getBytes("UTF-8")); o.getFD().sync(); } finally { o.close(); }
+        t.renameTo(new File(getFilesDir(), "data.json"));
+      } catch (IOException e) { say("الحفظ على الموبايل ما اكتملش: " + e.getMessage()); }
+    }
+    @JavascriptInterface public synchronized String get() {
+      try { return new String(read(new FileInputStream(new File(getFilesDir(), "data.json"))), "UTF-8"); } catch (IOException e) { return "null"; }
+    }
     @JavascriptInterface public void sharePdf(String b64, String name) {
       try {
         final Uri u = cache(b64, name);

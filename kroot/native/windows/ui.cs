@@ -23,6 +23,9 @@ public class KrootWindow:Form{
    return ok?"افتح المحادثة في واتساب ودوس Ctrl+V، والفاتورة هتنزل":"اسحب ملف الفاتورة على محادثة واتساب";
   }catch(Exception x){return "الفاتورة ما اتحفظتش: "+x.Message;}
  }
+ string Data(){return Path.Combine(dir,"data.json");}
+ string Saved(){try{var j=File.ReadAllText(Data());return j.StartsWith("{")?"window.KrootSaved="+j+";":"";}catch(Exception){return "";}}
+ void Put(string j){try{var t=Data()+".tmp";File.WriteAllText(t,j);if(File.Exists(Data()))File.Replace(t,Data(),null);else File.Move(t,Data());}catch(Exception){}}
  static void Reveal(string f){try{Process.Start("explorer.exe","/select,\""+f+"\"");}catch(Exception){}}
  async void Start(object s,EventArgs e){
   try{
@@ -30,11 +33,11 @@ public class KrootWindow:Form{
    var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(dir,"data"));
    await w.EnsureCoreWebView2Async(env);
    var c=w.CoreWebView2;c.Settings.AreDevToolsEnabled=false;c.Settings.IsStatusBarEnabled=false;
-   await c.AddScriptToExecuteOnDocumentCreatedAsync("window.KrootWin=4");
+   await c.AddScriptToExecuteOnDocumentCreatedAsync("window.KrootWin=4;"+Saved());
    c.NavigationStarting+=(o,n)=>{if(!n.Uri.StartsWith(APP)&&!n.Uri.StartsWith("data:")&&n.Uri!="about:blank")n.Cancel=true;};
    c.NavigationCompleted+=(o,n)=>{if(!n.IsSuccess&&n.WebErrorStatus!=CoreWebView2WebErrorStatus.OperationCanceled&&c.Source.StartsWith(APP))c.NavigateToString("<html dir=rtl><meta charset=utf-8><body style='font:18px Segoe UI,Tahoma;text-align:center;padding:90px 24px'><h2>محتاج نت أول مرة بس</h2><p>افتح النت ودوس جرب تاني. بعد كده البرنامج هيفتح من غير نت.</p><a style='display:inline-block;background:#0b5563;color:#fff;padding:14px 30px;border-radius:12px;text-decoration:none' href='"+APP+"'>جرب تاني</a>");};
    c.NewWindowRequested+=(o,n)=>{n.Handled=true;if(n.Uri.StartsWith("https://wa.me/")||n.Uri.StartsWith("https://raw.githubusercontent.com/sm0902556-sketch/kashf-omal/main/kroot/"))Open(n.Uri);};
-   c.WebMessageReceived+=(o,m)=>c.PostWebMessageAsString(Bill(m.TryGetWebMessageAsString()));
+   c.WebMessageReceived+=(o,m)=>{var t=m.TryGetWebMessageAsString();if(t.StartsWith("put|"))Put(t.Substring(4));else c.PostWebMessageAsString(Bill(t));};
    c.Navigate(APP);
   }catch(Exception){ // مفيش WebView2 على الجهاز: افتح في المتصفح
    Hide();Open(APP);Close();

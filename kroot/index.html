@@ -113,7 +113,9 @@ const PAY=[{v:5},{v:10}];const f=x=>String(Math.round(x*100)/100);
 function split(gain,pay,cats){let r=Math.round(gain*100);const out=[];
  for(const v of cats.map(c=>c.v).filter(v=>v<=pay).sort((a,b)=>b-a)){const n=Math.floor(r/Math.round(v*100));if(n){out.push([n,v]);r-=n*Math.round(v*100)}}
  return{out,rest:r/100}}
-const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{say('الذاكرة مليانة، الفاتورة ممكن ما تتحفظش')}};
+// بيتحفظ في المتصفح، وكمان في ملف على الجهاز (التطبيقات) عشان مفيش فاتورة تضيع لو البرنامج اتقفل فجأة
+let pt=0;const flush=()=>{clearTimeout(pt);pt=0;try{const j=JSON.stringify(S);if(window.Kroot?.put)Kroot.put(j);else if(window.KrootWin)chrome.webview.postMessage('put|'+j)}catch{}};
+const keep=()=>{S.sv=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch{if(!window.Kroot?.put&&!window.KrootWin)say('الذاكرة مليانة، الفاتورة ممكن ما تتحفظش')}clearTimeout(pt);pt=setTimeout(flush,400)};
 let tab=1;const heads=(t,g)=>{const z=(i,n)=>{$(i).innerHTML=f(n)+' <small>جنيه</small>'};z('total',t);z('base',t-g);z('gain',g)};
 const sum=d=>{const total=d.rows.reduce((a,q)=>a+q[0]*q[1],0),gain=d.rows.reduce((a,q)=>a+q[2]*q[1],0);return{total,gain,...split(gain,d.pay,PAY)}};
 const cur=()=>{const d=D();return{rows:d.cats.filter(c=>c.n).map(c=>[c.v,c.n,c.p]),pay:d.pay,shop:d.shop.trim(),t:d.t||0}};
@@ -207,10 +209,10 @@ let nt=0;function note(m,link){clearTimeout(nt);const n=$('note');n.hidden=!m;n.
 const mark=k=>{S.dirty[k]=Math.max(Date.now(),(S.dirty[k]||0)+1,(S.inv[k.slice(2)]?.u||0)+1);soon()};
 const catsCh=()=>{S.dirty['c|cats']=Math.max(Date.now(),(S.cu||0)+1);soon()};
 function record(){const c=cur();if(!c.rows.length)return;const sg=JSON.stringify([c.shop,c.rows,c.pay]);
- if(S.edit){const id=S.edit.id,o=S.inv[id];if(o&&can('edit')){S.inv[id]={...o,shop:c.shop,rows:c.rows,pay:c.pay};mark('i|'+id)}stopEdit();keep();return o&&id}
+ if(S.edit){const id=S.edit.id,o=S.inv[id];if(o&&can('edit')){S.inv[id]={...o,shop:c.shop,rows:c.rows,pay:c.pay};mark('i|'+id)}stopEdit();keep();flush();return o&&id}
  if(S.last?.sg===sg&&S.inv[S.last.id])return S.last.id;
  const t=Date.now(),id=t.toString(36)+Math.random().toString(36).slice(2,6);
- S.inv[id]={t,shop:c.shop,rows:c.rows,pay:c.pay,by:S.ses?.user||''};S.last={id,sg};mark('i|'+id);keep();return id}
+ S.inv[id]={t,shop:c.shop,rows:c.rows,pay:c.pay,by:S.ses?.user||''};S.last={id,sg};mark('i|'+id);keep();flush();return id}
 function stopEdit(){S.edit=null;$('shop').value=S.shop;edBar();draw()}
 function edit(id){const v=S.inv[id];if(!v||!can('edit'))return;const cats=S.cats.map(c=>({...c,n:0}));v.rows.forEach(([a,n,p])=>{const c=cats.find(c=>c.v===a);c?(c.n=n,c.p=p):cats.push({v:a,p,n})});
  S.edit={id,t:v.t,cats,shop:v.shop,pay:v.pay};undo=null;$('shop').value=v.shop;edBar();go(1);draw();scrollTo(0,0)}
@@ -296,12 +298,12 @@ async function update(){if(!WEB||document.hidden)return;try{const v=await(await 
  if(window.Kroot?.code&&Kroot.code()<v.apk)note('فيه نسخة تطبيق أحدث',RAW+'kroot-net.apk');else if(window.KrootWin&&window.KrootWin<v.win)note('فيه نسخة ويندوز أحدث',RAW+'kroot-net-windows.zip')}catch{}}
 // ---------- البداية ----------
 const good=s=>s&&Array.isArray(s.cats)&&s.cats.length&&s.cats.every(c=>['v','p','n'].every(k=>n0(c[k]))&&c.v>0);
-{let s;try{s=JSON.parse(localStorage.getItem(KEY))}catch{}if(good(s)){if(s.ver!==2){const c=s.cats.find(c=>c.v===100);if(c)c.p=5;else s.cats.push({v:100,p:5,n:0})}S={...S,...s,ver:2,pay:+s.pay||0,shop:String(s.shop||'')}}}
+{let s,z;try{s=JSON.parse(localStorage.getItem(KEY))}catch{}try{z=window.Kroot?.get?JSON.parse(Kroot.get()):window.KrootSaved}catch{}if(good(z)&&(!good(s)||(z.sv||0)>(s.sv||0)))s=z;if(good(s)){if(s.ver!==2){const c=s.cats.find(c=>c.v===100);if(c)c.p=5;else s.cats.push({v:100,p:5,n:0})}S={...S,...s,ver:2,pay:+s.pay||0,shop:String(s.shop||'')}}}
 S={inv:{},dirty:{},perms:{},rev:0,ses:null,who:'',last:null,edit:null,cu:0,first:0,...S};
 $('shop').value=D().shop;edBar();roles();acct();draw();go(1);
 if(WEB&&!window.Kroot)navigator.serviceWorker?.register('sw.js').catch(()=>{});
 sync();update();setInterval(()=>{if(!document.hidden)sync()},30000);setInterval(update,300000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){sync();update()}});addEventListener('online',sync);
+addEventListener('pagehide',flush);document.addEventListener('visibilitychange',()=>{if(document.hidden)flush();else{sync();update()}});addEventListener('online',sync);
 
 }
 </script></body></html>
