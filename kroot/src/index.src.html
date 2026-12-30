@@ -142,7 +142,9 @@ $('shop').oninput=e=>{D().shop=e.target.value;upd()};
 $('clear').onclick=()=>{if(S.edit){stopEdit();return}if(undo){S.cats.forEach(c=>{if(undo.n[c.v])c.n=undo.n[c.v]});S.shop=undo.shop;S.pay=undo.pay;undo=null}else{undo={pay:S.pay,n:Object.fromEntries(S.cats.map(c=>[c.v,c.n])),shop:S.shop};S.cats.forEach(c=>c.n=0);S.shop='';S.pay=0}
  $('shop').value=S.shop;$('clear').textContent=undo?'رجوع':'مسح الكل';draw()};
 addEventListener('input',()=>{undo=null;$('clear').textContent='مسح الكل'});
-$('copy').onclick=async()=>{let ok=1;try{await navigator.clipboard.writeText($('msg').textContent)}catch{ok=0;getSelection().selectAllChildren($('msg'))}
+$('copy').onclick=async()=>{let ok=0;const t=$('msg').textContent;try{if(window.Kroot){Kroot.copy(t);ok=1}else{await navigator.clipboard.writeText(t);ok=1}}catch{}
+ if(!ok){const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0';document.body.append(a);a.select();try{ok=document.execCommand('copy')}catch{}a.remove()}
+ if(!ok)getSelection().selectAllChildren($('msg'));
  $('copy').textContent=ok?'اتنسخت':'انسخ النص المتحدد';setTimeout(()=>$('copy').textContent='نسخ الرسالة',1800)};
 // ---------- الفاتورة ----------
 const logo=new Image();logo.src='/*LOGO*/';
