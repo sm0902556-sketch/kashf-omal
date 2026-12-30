@@ -22,7 +22,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: node kroot-test/emu.js
+          script: node kroot-test/loop.js
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots-android, path: shots }
